@@ -1,45 +1,62 @@
-# 🌍 Global Radio
+# Meridian
 
-**Tune in to anywhere in the world.**
+**World radio, tuned properly.**
 
-A free Android internet radio application for discovering and
-listening to radio stations around the globe.
+Meridian is a native Android internet radio app for listening to live
+stations from every country on the map. No account, no algorithm, no
+recommendation feed — just the world, broadcasting.
+
+Built with Kotlin, Jetpack Compose and Android Media3. Station discovery is
+powered by the community-run [Radio Browser](https://www.radio-browser.info/)
+directory.
 
 ## Features
 
-- Worldwide radio discovery
-- Search stations by name
-- Browse by country and genre
-- Live streaming with Android Media3
-- Background playback and media notification
-- Favorites and listening history
-- Custom streaming URLs
-- No mandatory account
-- Free to use
+- **Live global radio** — 60,000+ stations across 230+ countries
+- **Editorial home** — a featured pick, most-tuned-in stations, country
+  shortcuts and mood chips instead of an infinite feed
+- **Explore the directory** — browse every country, genre and language,
+  with live station counts
+- **Search** — station name, city, country or genre, with codec and
+  minimum-bitrate filters
+- **Real background playback** — Media3 `MediaSessionService`, lockscreen
+  and notification controls, audio focus and noisy-headphone handling
+- **Now Playing** — rotating tuner ring, live signal waveform, sleep timer,
+  volume, shuffle, share and copy-stream actions
+- **Library** — favourites, listening history and your own custom stream URLs
+- **Two themes** — a dark "on air" look and a warm paper theme
+- **No account, no tracking** — favourites and history stay on the device
 
-## Technology
+## Design
 
-- Kotlin
-- Jetpack Compose
-- Material 3
-- Android Media3 ExoPlayer
-- Radio Browser API
-- Room database
-- GitHub Actions
-
-## Radio directory
-
-Station discovery is powered by
-[Radio Browser](https://www.radio-browser.info/).
-
-The availability of stations and streams depends on their
-broadcasters and internet connectivity.
+The interface is deliberately editorial: Instrument Serif display type,
+Space Grotesk for UI, JetBrains Mono for tuning labels, a vermilion signal
+accent and hairline rules instead of card shadows. Bundled fonts, no
+downloadable font dependency, no stock Material purple.
 
 ## Build
 
-The GitHub Actions workflow builds a debug APK automatically
-when code is pushed to the main branch.
+The GitHub Actions workflow builds a debug APK on every push to `main` and
+uploads it as the **Meridian-debug** artifact.
+
+Locally:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+Requires JDK 17 and Android SDK platform 35 / build-tools 35.0.0.
+
+## Project layout
+
+```
+app/src/main/java/com/aryannayak/globalradio/
+├── data/        Station model, Radio Browser API client, local library
+├── player/      MediaSessionService + MediaController bridge
+├── ui/          Compose theme, components and screens
+└── MainActivity.kt
+```
 
 ## License
 
-MIT License
+MIT

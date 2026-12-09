@@ -1,0 +1,242 @@
+package com.aryannayak.globalradio.player
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.aryannayak.globalradio.data.RadioApi
+import com.aryannayak.globalradio.data.Station
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+/**
+ * Bridges the UI to the background [PlaybackService] through a MediaController.
+ * All observable state lives here as Compose snapshot state.
+ */
+class PlayerController(
+    private val context: Context,
+    initialVolume: Float
+) {
+
+    var current by mutableStateOf<Station?>(null)
+        private set
+    var isPlaying by mutableStateOf(false)
+        private set
+    var isBuffering by mutableStateOf(false)
+        private set
+    var volume by mutableFloatStateOf(initialVolume.coerceIn(0f, 1f))
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var sleepMinutes by mutableIntStateOf(0)
+        private set
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var controller: MediaController? = null
+    private var connecting: ListenableFuture<MediaController>? = null
+    private var sleepJob: Job? = null
+    private var queue: List<Station> = emptyList()
+    private var pendingStation: Station? = null
+    private var pendingQueue: List<Station> = emptyList()
+    private var lastAudibleVolume = initialVolume.coerceIn(0.1f, 1f)
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(playing: Boolean) {
+            isPlaying = playing
+            if (playing) isBuffering = false
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            isBuffering = playbackState == Player.STATE_BUFFERING
+            if (playbackState == Player.STATE_READY) error = null
+        }
+
+        override fun onPlayerError(playerError: PlaybackException) {
+            isBuffering = false
+            val fallback = current?.withFallback()
+            if (fallback != null) {
+                playQueue(listOf(fallback), fallback)
+            } else {
+                error = friendly(playerError)
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val id = mediaItem?.mediaId ?: return
+            queue.firstOrNull { it.id == id }?.let {
+                current = it
+                RadioApi.reportClick(it.id)
+            }
+        }
+    }
+
+    fun connect() {
+        if (controller != null || connecting != null) return
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val future = MediaController.Builder(context, token).buildAsync()
+        connecting = future
+        future.addListener({
+            try {
+                val mediaController = future.get()
+                controller = mediaController
+                mediaController.addListener(listener)
+                mediaController.volume = volume
+                val pending = pendingStation
+                if (pending != null) {
+                    pendingStation = null
+                    playQueue(pendingQueue.ifEmpty { listOf(pending) }, pending)
+                }
+            } catch (e: Exception) {
+                error = "Player service unavailable"
+            } finally {
+                connecting = null
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    fun play(station: Station) {
+        playQueue(listOf(station), station)
+    }
+
+    fun playQueue(stations: List<Station>, station: Station) {
+        val list = stations.ifEmpty { listOf(station) }
+        queue = list
+        current = station
+        error = null
+        val mediaController = controller
+        if (mediaController == null) {
+            pendingStation = station
+            pendingQueue = list
+            connect()
+            return
+        }
+        val index = list.indexOfFirst { it.id == station.id }.coerceAtLeast(0)
+        mediaController.setMediaItems(list.map { it.toMediaItem() }, index, 0L)
+        mediaController.prepare()
+        mediaController.play()
+        RadioApi.reportClick(station.id)
+    }
+
+    fun toggle(station: Station) {
+        if (current?.id == station.id && controller?.mediaItemCount != 0) {
+            if (isPlaying) pause() else resume()
+        } else {
+            play(station)
+        }
+    }
+
+    fun toggleCurrent() {
+        val station = current ?: return
+        if (isPlaying) pause() else {
+            if (controller?.playbackState == Player.STATE_IDLE) {
+                play(station)
+            } else {
+                resume()
+            }
+        }
+    }
+
+    fun pause() {
+        controller?.pause()
+    }
+
+    fun resume() {
+        controller?.play()
+    }
+
+    fun stop() {
+        controller?.stop()
+        isPlaying = false
+    }
+
+    fun next() {
+        val mediaController = controller ?: return
+        if (mediaController.hasNextMediaItem()) mediaController.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        val mediaController = controller ?: return
+        if (mediaController.hasPreviousMediaItem()) mediaController.seekToPreviousMediaItem()
+    }
+
+    fun shuffleFrom(stations: List<Station>) {
+        if (stations.isEmpty()) return
+        val pick = stations[Random.nextInt(stations.size)]
+        playQueue(stations, pick)
+    }
+
+    fun setVolume(value: Float) {
+        volume = value.coerceIn(0f, 1f)
+        if (volume > 0f) lastAudibleVolume = volume
+        controller?.volume = volume
+    }
+
+    fun toggleMute() {
+        if (volume > 0f) {
+            lastAudibleVolume = volume
+            setVolume(0f)
+        } else {
+            setVolume(lastAudibleVolume.coerceAtLeast(0.2f))
+        }
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepMinutes = minutes.coerceAtLeast(0)
+        if (minutes <= 0) return
+        sleepJob = scope.launch {
+            delay(minutes * 60_000L)
+            pause()
+            sleepMinutes = 0
+        }
+    }
+
+    fun clearError() {
+        error = null
+    }
+
+    private fun Station.toMediaItem(): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(name)
+            .setArtist(subtitle)
+            .setAlbumTitle("Meridian Radio")
+            .apply {
+                this@toMediaItem.favicon?.let { art ->
+                    runCatching { setArtworkUri(Uri.parse(art)) }
+                }
+            }
+            .build()
+        return MediaItem.Builder()
+            .setMediaId(id)
+            .setUri(streamUrl)
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
+    private fun friendly(error: PlaybackException): String = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+            "No connection to this stream"
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+            "This stream is offline right now"
+        else -> "This stream can't be played right now"
+    }
+}
