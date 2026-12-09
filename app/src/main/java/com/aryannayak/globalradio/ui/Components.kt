@@ -1,11 +1,5 @@
 package com.aryannayak.globalradio.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +25,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.WifiOff
@@ -42,7 +37,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +63,30 @@ import com.aryannayak.globalradio.data.Station
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+
+/**
+ * Frame-clock driven phase. Unlike an infinite transition this keeps moving
+ * even when the system animation scale is set to zero, which is why the
+ * waveform used to look frozen on some phones.
+ */
+@Composable
+private fun rememberFramePhase(periodMs: Long, running: Boolean): Float {
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(periodMs, running) {
+        if (!running) {
+            phase = 0.3f
+            return@LaunchedEffect
+        }
+        val periodNanos = periodMs.coerceAtLeast(1L) * 1_000_000L
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                phase = ((now - start) % periodNanos).toFloat() / periodNanos.toFloat()
+            }
+        }
+    }
+    return phase
+}
 
 @Composable
 fun MonoLabel(
@@ -142,16 +166,7 @@ fun EqualizerBars(
     barCount: Int = 4,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "bars")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "barsPhase"
-    )
+    val phase = rememberFramePhase(1100, playing)
     Canvas(modifier = modifier) {
         val slot = size.width / barCount
         val barWidth = slot * 0.45f
@@ -176,16 +191,7 @@ fun Waveform(
     modifier: Modifier = Modifier,
     barCount: Int = 34
 ) {
-    val transition = rememberInfiniteTransition(label = "wave")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wavePhase"
-    )
+    val phase = rememberFramePhase(1600, playing)
     Canvas(modifier = modifier) {
         val slot = size.width / barCount
         for (i in 0 until barCount) {
@@ -428,16 +434,8 @@ fun StationCard(
 @Composable
 fun LoadingRows(rows: Int = 7) {
     val palette = LocalPalette.current
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val alpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "skeletonAlpha"
-    )
+    val phase = rememberFramePhase(900, true)
+    val alpha = 0.35f + 0.45f * abs(sin(phase * Math.PI)).toFloat()
     Column {
         repeat(rows) {
             Row(
@@ -642,6 +640,25 @@ fun MiniPlayer(
                 )
             }
         }
+        if (playing || buffering) {
+            // A small signal sweep, so the collapsed player feels alive even
+            // when the rest of the screen is still.
+            val phase = rememberFramePhase(2200, true)
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            ) {
+                drawRect(color = palette.line.copy(alpha = 0.7f))
+                val segment = size.width * 0.22f
+                val x = (size.width + segment) * phase - segment
+                drawRect(
+                    color = palette.accent.copy(alpha = 0.85f),
+                    topLeft = Offset(x, 0f),
+                    size = Size(segment, size.height)
+                )
+            }
+        }
     }
 }
 
@@ -650,6 +667,7 @@ fun BottomNav(selected: String, onSelect: (String) -> Unit) {
     val palette = LocalPalette.current
     val items = listOf(
         Triple("home", "Home", Icons.Rounded.Home),
+        Triple("tune", "Tune", Icons.Rounded.Radio),
         Triple("explore", "Explore", Icons.Rounded.Explore),
         Triple("search", "Search", Icons.Rounded.Search),
         Triple("library", "Library", Icons.Rounded.LibraryMusic)
@@ -709,16 +727,8 @@ fun BottomNav(selected: String, onSelect: (String) -> Unit) {
 
 @Composable
 fun LiveDot(active: Boolean, color: Color) {
-    val transition = rememberInfiniteTransition(label = "dot")
-    val alpha by transition.animateFloat(
-        initialValue = if (active) 0.35f else 0.2f,
-        targetValue = if (active) 1f else 0.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dotAlpha"
-    )
+    val phase = rememberFramePhase(1000, active)
+    val alpha = if (active) 0.35f + 0.65f * abs(sin(phase * Math.PI)).toFloat() else 0.2f
     Canvas(Modifier.size(6.dp)) {
         drawCircle(color = color.copy(alpha = alpha), radius = size.minDimension / 2f)
     }
@@ -745,16 +755,8 @@ fun ArtistMonogram(name: String, size: Dp, modifier: Modifier = Modifier) {
 /** Draws the tick ring used behind the big player artwork. */
 @Composable
 fun TickRing(modifier: Modifier = Modifier, color: Color, active: Boolean) {
-    val transition = rememberInfiniteTransition(label = "ring")
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (active) 24000 else 60000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringSpin"
-    )
+    val phase = rememberFramePhase(if (active) 24000L else 60000L, true)
+    val spin = phase * 360f
     Canvas(modifier = modifier) {
         val radius = size.minDimension / 2f
         val center = Offset(size.width / 2f, size.height / 2f)

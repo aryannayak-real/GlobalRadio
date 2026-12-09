@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aryannayak.globalradio.data.Country
+import com.aryannayak.globalradio.data.CuratedApi
 import com.aryannayak.globalradio.data.Facet
 import com.aryannayak.globalradio.data.Library
 import com.aryannayak.globalradio.data.RadioApi
@@ -62,9 +63,12 @@ enum class BrowseKind { COUNTRY, TAG, LANGUAGE }
 
 @Composable
 fun ExploreScreen(
+    player: PlayerController,
+    library: Library,
     onOpenCountry: (Country) -> Unit,
     onOpenTag: (String) -> Unit,
-    onOpenLanguage: (String) -> Unit
+    onOpenLanguage: (String) -> Unit,
+    onOpenPlayer: () -> Unit
 ) {
     val palette = LocalPalette.current
     var tab by remember { mutableIntStateOf(0) }
@@ -153,10 +157,14 @@ fun ExploreScreen(
                 )
             )
             Spacer(Modifier.height(14.dp))
+            val tabs = listOf("Countries", "Genres", "Languages", "Curated")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                items(listOf("Countries", "Genres", "Languages")) { label ->
-                    val index = listOf("Countries", "Genres", "Languages").indexOf(label)
-                    Pill(text = label, selected = tab == index, onClick = { tab = index })
+                items(tabs) { label ->
+                    Pill(
+                        text = label,
+                        selected = tab == tabs.indexOf(label),
+                        onClick = { tab = tabs.indexOf(label) }
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -188,7 +196,7 @@ fun ExploreScreen(
                         )
                     }
                 )
-                else -> FacetList(
+                tab == 2 -> FacetList(
                     rows = filteredLanguages.map {
                         FacetRowData(
                             title = it.name,
@@ -197,6 +205,111 @@ fun ExploreScreen(
                             onClick = { onOpenLanguage(it.name) }
                         )
                     }
+                )
+                else -> CuratedTab(
+                    player = player,
+                    library = library,
+                    query = needle,
+                    onOpenPlayer = onOpenPlayer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedTab(
+    player: PlayerController,
+    library: Library,
+    query: String,
+    onOpenPlayer: () -> Unit
+) {
+    val palette = LocalPalette.current
+    var soma by remember { mutableStateOf<List<Station>>(emptyList()) }
+    var paradise by remember { mutableStateOf<List<Station>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reload) {
+        loading = true
+        error = null
+        try {
+            soma = CuratedApi.somaFm()
+            paradise = CuratedApi.radioParadise()
+        } catch (e: Exception) {
+            error = e.message ?: "Could not reach the curated stations"
+        }
+        loading = false
+    }
+
+    if (loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LoadingRows(8)
+        }
+        return
+    }
+    if (error != null) {
+        ErrorState(message = error!!, onRetry = { reload += 1 })
+        return
+    }
+
+    val somaFiltered = soma.filter { query.isBlank() || it.name.lowercase(Locale.ROOT).contains(query) }
+    val paradiseFiltered = paradise.filter { query.isBlank() || it.name.lowercase(Locale.ROOT).contains(query) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 26.dp)
+    ) {
+        item {
+            SectionHeader(
+                title = "SomaFM",
+                kicker = "LISTENER SUPPORTED · SAN FRANCISCO"
+            )
+        }
+        items(somaFiltered, key = { it.id }) { station ->
+            StationRow(
+                station = station,
+                playing = player.current?.id == station.id && player.isPlaying,
+                favorite = library.isFavorite(station.id),
+                onClick = {
+                    player.playQueue(somaFiltered, station)
+                    library.addRecent(station)
+                    onOpenPlayer()
+                },
+                onToggleFavorite = { library.toggleFavorite(station) }
+            )
+        }
+        item {
+            SectionHeader(
+                title = "Radio Paradise",
+                kicker = "HAND MIXED · CALIFORNIA"
+            )
+        }
+        items(paradiseFiltered, key = { it.id }) { station ->
+            StationRow(
+                station = station,
+                playing = player.current?.id == station.id && player.isPlaying,
+                favorite = library.isFavorite(station.id),
+                onClick = {
+                    player.playQueue(paradiseFiltered, station)
+                    library.addRecent(station)
+                    onOpenPlayer()
+                },
+                onToggleFavorite = { library.toggleFavorite(station) }
+            )
+        }
+        item {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp)
+            ) {
+                Text(
+                    text = "Both services are free and listener-supported. " +
+                        "If you love a channel, buy them a coffee.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.dim
                 )
             }
         }

@@ -11,12 +11,14 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.aryannayak.globalradio.data.RadioApi
 import com.aryannayak.globalradio.data.Station
+import com.aryannayak.globalradio.data.StreamResolver
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,8 @@ class PlayerController(
     private var pendingStation: Station? = null
     private var pendingQueue: List<Station> = emptyList()
     private var lastAudibleVolume = initialVolume.coerceIn(0.1f, 1f)
+    private val attemptedUrls = mutableSetOf<String>()
+    private var fallbackJob: Job? = null
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -70,11 +74,27 @@ class PlayerController(
 
         override fun onPlayerError(playerError: PlaybackException) {
             isBuffering = false
-            val fallback = current?.withFallback()
-            if (fallback != null) {
-                playQueue(listOf(fallback), fallback)
-            } else {
+            val station = current
+            if (station == null) {
                 error = friendly(playerError)
+                return
+            }
+            val failed = controller?.currentMediaItem?.localConfiguration?.uri?.toString()
+            attemptedUrls.add(failed ?: station.streamUrl)
+            attemptedUrls.add(station.streamUrl)
+            fallbackJob?.cancel()
+            fallbackJob = scope.launch {
+                isBuffering = true
+                val next = runCatching {
+                    StreamResolver.candidates(station, attemptedUrls.toSet())
+                }.getOrDefault(emptyList()).firstOrNull()
+                if (next != null) {
+                    attemptedUrls.add(next)
+                    playUrl(station, next)
+                } else {
+                    isBuffering = false
+                    error = friendly(playerError)
+                }
             }
         }
 
@@ -117,6 +137,9 @@ class PlayerController(
 
     fun playQueue(stations: List<Station>, station: Station) {
         val list = stations.ifEmpty { listOf(station) }
+        fallbackJob?.cancel()
+        attemptedUrls.clear()
+        attemptedUrls.add(station.streamUrl)
         queue = list
         current = station
         error = null
@@ -132,6 +155,13 @@ class PlayerController(
         mediaController.prepare()
         mediaController.play()
         RadioApi.reportClick(station.id)
+    }
+
+    /** Re-opens the current station from scratch, clearing failed attempts. */
+    fun retry() {
+        val station = current ?: return
+        error = null
+        playQueue(queue.ifEmpty { listOf(station) }, station)
     }
 
     fun toggle(station: Station) {
@@ -213,7 +243,28 @@ class PlayerController(
         error = null
     }
 
-    private fun Station.toMediaItem(): MediaItem {
+    /**
+     * Swaps the URI of the item currently on air without disturbing the rest
+     * of the queue. Used when a mirror or playlist entry needs retrying.
+     */
+    private fun playUrl(station: Station, url: String) {
+        val mediaController = controller ?: return
+        val item = station.toMediaItem(url)
+        if (mediaController.mediaItemCount == 0) {
+            mediaController.setMediaItem(item)
+        } else {
+            mediaController.replaceMediaItem(
+                mediaController.currentMediaItemIndex.coerceAtLeast(0),
+                item
+            )
+        }
+        mediaController.prepare()
+        mediaController.play()
+        current = station
+        isBuffering = true
+    }
+
+    private fun Station.toMediaItem(url: String = streamUrl): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(name)
             .setArtist(subtitle)
@@ -226,7 +277,17 @@ class PlayerController(
             .build()
         return MediaItem.Builder()
             .setMediaId(id)
-            .setUri(streamUrl)
+            .setUri(url)
+            .apply {
+                // Some HLS endpoints omit the .m3u8 suffix. Trust the directory
+                // unless the fallback is clearly a progressive audio file.
+                val path = url.substringBefore('?').lowercase()
+                val progressive = listOf(".mp3", ".aac", ".ogg", ".opus", ".flac")
+                    .any { path.endsWith(it) }
+                if (path.endsWith(".m3u8") || (hls && !progressive)) {
+                    setMimeType(MimeTypes.APPLICATION_M3U8)
+                }
+            }
             .setMediaMetadata(metadata)
             .build()
     }
@@ -234,9 +295,13 @@ class PlayerController(
     private fun friendly(error: PlaybackException): String = when (error.errorCode) {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-            "No connection to this stream"
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+            "No connection to this stream. Try a mirror?"
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
             "This stream is offline right now"
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+            "This station uses a format this phone can't decode"
         else -> "This stream can't be played right now"
     }
 }

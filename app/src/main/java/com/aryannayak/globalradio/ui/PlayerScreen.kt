@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -49,6 +50,11 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aryannayak.globalradio.data.Library
 import com.aryannayak.globalradio.player.PlayerController
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun PlayerScreen(
@@ -88,6 +96,18 @@ fun PlayerScreen(
 
     val toast: (String) -> Unit = { message ->
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    // A live tape counter. It gives the session a sense of moving time even
+    // though a broadcast has no seekable progress.
+    var elapsed by remember(station.id) { mutableLongStateOf(0L) }
+    LaunchedEffect(station.id, player.isPlaying) {
+        if (!player.isPlaying) return@LaunchedEffect
+        val base = SystemClock.elapsedRealtime() - elapsed * 1000L
+        while (true) {
+            elapsed = (SystemClock.elapsedRealtime() - base) / 1000L
+            delay(1000L)
+        }
     }
 
     Column(
@@ -154,13 +174,24 @@ fun PlayerScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "DISMISS",
+                        text = "RETRY",
                         fontFamily = Mono,
                         fontSize = 9.sp,
                         letterSpacing = 1.2.sp,
                         color = palette.accent,
                         modifier = Modifier
-                            .clickable { player.clearError() }
+                            .clickable { player.retry() }
+                            .padding(4.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "NEXT",
+                        fontFamily = Mono,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.2.sp,
+                        color = palette.muted,
+                        modifier = Modifier
+                            .clickable { player.next() }
                             .padding(4.dp)
                     )
                 }
@@ -241,9 +272,9 @@ fun PlayerScreen(
         Spacer(Modifier.height(8.dp))
         MonoLabel(
             text = when {
-                player.isBuffering -> "CONNECTING TO THE STREAM…"
-                player.isPlaying -> "LIVE BROADCAST"
-                else -> "PAUSED"
+                player.isBuffering -> "TUNING THE STREAM…"
+                player.isPlaying -> "LIVE BROADCAST  ·  ${clock(elapsed)}"
+                else -> "PAUSED  ·  ${clock(elapsed)}"
             },
             color = if (player.isPlaying) palette.accent else palette.dim
         )
@@ -416,6 +447,17 @@ fun PlayerScreen(
         }
 
         Spacer(Modifier.height(26.dp))
+    }
+}
+
+private fun clock(seconds: Long): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    val s = seconds % 60
+    return if (h > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(Locale.US, "%02d:%02d", m, s)
     }
 }
 

@@ -54,6 +54,7 @@ import com.aryannayak.globalradio.ui.MeridianTheme
 import com.aryannayak.globalradio.ui.MiniPlayer
 import com.aryannayak.globalradio.ui.PlayerScreen
 import com.aryannayak.globalradio.ui.SearchScreen
+import com.aryannayak.globalradio.ui.TuneScreen
 import com.aryannayak.globalradio.ui.formatCount
 
 class GlobalRadioApp : Application() {
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
 private sealed interface Screen {
     data object Home : Screen
+    data object Tune : Screen
     data object Explore : Screen
     data object Search : Screen
     data object Library : Screen
@@ -175,15 +177,21 @@ private fun Root(library: Library, player: PlayerController) {
                         library = library,
                         onOpenSearch = { selectTab(Screen.Search) },
                         onOpenExplore = { selectTab(Screen.Explore) },
+                        onOpenTune = { selectTab(Screen.Tune) },
                         onOpenCountry = { push(Screen.CountryScreen(it)) },
                         onOpenTag = { push(Screen.TagScreen(it)) },
                         onOpenPlayer = { showPlayer = true }
                     )
 
+                    Screen.Tune -> TuneScreen(player = player, library = library)
+
                     Screen.Explore -> ExploreScreen(
+                        player = player,
+                        library = library,
                         onOpenCountry = { push(Screen.CountryScreen(it)) },
                         onOpenTag = { push(Screen.TagScreen(it)) },
-                        onOpenLanguage = { push(Screen.LanguageScreen(it)) }
+                        onOpenLanguage = { push(Screen.LanguageScreen(it)) },
+                        onOpenPlayer = { showPlayer = true }
                     )
 
                     Screen.Search -> SearchScreen(
@@ -255,6 +263,7 @@ private fun Root(library: Library, player: PlayerController) {
                 BottomNav(
                     selected = when (screen) {
                         Screen.Home -> "home"
+                        Screen.Tune -> "tune"
                         Screen.Explore -> "explore"
                         Screen.Search -> "search"
                         Screen.Library -> "library"
@@ -263,6 +272,7 @@ private fun Root(library: Library, player: PlayerController) {
                     onSelect = { key ->
                         when (key) {
                             "home" -> selectTab(Screen.Home)
+                            "tune" -> selectTab(Screen.Tune)
                             "explore" -> selectTab(Screen.Explore)
                             "search" -> selectTab(Screen.Search)
                             "library" -> selectTab(Screen.Library)

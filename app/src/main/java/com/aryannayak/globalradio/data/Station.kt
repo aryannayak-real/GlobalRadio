@@ -73,6 +73,15 @@ fun JSONObject.toStation(): Station? {
     if (stream.isBlank()) return null
     val stationName = str("name")
     if (stationName.isBlank()) return null
+    val isCustom = optBoolean("custom", false)
+    // Hide entries we physically cannot play (mms/rtsp) and streams the
+    // directory already knows are down. Custom streams are user supplied.
+    if (!isCustom && !stream.startsWith("http://", ignoreCase = true) &&
+        !stream.startsWith("https://", ignoreCase = true)
+    ) {
+        return null
+    }
+    if (!isCustom && optInt("lastcheckok", 1) == 0) return null
     val tags = str("tags")
         .split(',')
         .map { it.trim() }
@@ -96,7 +105,7 @@ fun JSONObject.toStation(): Station? {
         votes = optInt("votes", 0),
         clickCount = optInt("clickcount", 0),
         hls = optInt("hls", 0) == 1,
-        custom = optBoolean("custom", false)
+        custom = isCustom
     )
 }
 

@@ -24,8 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,6 +68,7 @@ fun HomeScreen(
     library: Library,
     onOpenSearch: () -> Unit,
     onOpenExplore: () -> Unit,
+    onOpenTune: () -> Unit,
     onOpenCountry: (Country) -> Unit,
     onOpenTag: (String) -> Unit,
     onOpenPlayer: () -> Unit
@@ -128,6 +131,8 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.height(20.dp))
                 SearchLauncher(onClick = onOpenSearch)
+                Spacer(Modifier.height(10.dp))
+                TuneTeaser(onClick = onOpenTune)
                 Spacer(Modifier.height(20.dp))
                 StatStrip(stats)
             }
@@ -280,6 +285,49 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(10.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun TuneTeaser(onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Surface(
+        color = palette.panel,
+        shape = RoundedCornerShape(4.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.line),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.Radio,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                MonoLabel("THE ANALOG TUNER", color = palette.dim)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Turn the dial by hand",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.ink
+                )
+            }
+            MonoLabel("88—108", color = palette.dim)
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = palette.dim,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

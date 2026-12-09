@@ -13,16 +13,23 @@ directory.
 ## Features
 
 - **Live global radio** — 60,000+ stations across 230+ countries
+- **The Tuner** — a hand-drawn FM dial. Drag the needle, scan the band,
+  step station to station, and keep favourites as presets
 - **Editorial home** — a featured pick, most-tuned-in stations, country
   shortcuts and mood chips instead of an infinite feed
 - **Explore the directory** — browse every country, genre and language,
   with live station counts
+- **Curated channels** — hand-picked SomaFM and Radio Paradise streams,
+  outside the directory, with no algorithm in sight
 - **Search** — station name, city, country or genre, with codec and
   minimum-bitrate filters
 - **Real background playback** — Media3 `MediaSessionService`, lockscreen
   and notification controls, audio focus and noisy-headphone handling
-- **Now Playing** — rotating tuner ring, live signal waveform, sleep timer,
-  volume, shuffle, share and copy-stream actions
+- **Resilient streams** — HLS support, browser user-agent, buffer tuning,
+  .pls/.m3u resolution, mirror and http/https fallback, plus retry/skip
+  when a broadcaster is down
+- **Now Playing** — rotating tuner ring, live signal waveform, listening
+  clock, sleep timer, volume, shuffle, share and copy-stream actions
 - **Library** — favourites, listening history and your own custom stream URLs
 - **Two themes** — a dark "on air" look and a warm paper theme
 - **No account, no tracking** — favourites and history stay on the device
