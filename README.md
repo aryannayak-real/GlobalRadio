@@ -13,14 +13,18 @@ directory, with hand-picked [SomaFM](https://somafm.com/) and
 
 ## Download
 
-Grab the latest APK from the **[v2.1.0 release](https://github.com/aryannayak-real/GlobalRadio/releases/tag/v2.1.0)**:
-`Meridian-v2.1.0-debug.apk`.
+Grab the latest APK from the **[v2.1.1 release](https://github.com/aryannayak-real/GlobalRadio/releases/tag/v2.1.1)**:
+`Meridian-v2.1.1-debug.apk`.
 
 - Android 7.0 (API 24) or newer
 - Allow "Install unknown apps" for your browser or file manager
 - Installs over older Meridian builds; favourites and history are kept
 
-The APK is signed with the Android debug key, which is fine for sideloading.
+> **Updating from 2.0.0 or 2.1.0:** those CI builds were each signed with a
+> throwaway key, so Android reports a package conflict. Uninstall the old
+> version once, install 2.1.1, and every later update will install normally.
+> Version 2.1.1 is the first build signed with a stable project key.
+
 Every `v*` tag is built by GitHub Actions and attached to a GitHub Release
 automatically.
 
@@ -34,6 +38,9 @@ automatically.
   instead of system animations
 - **Listening clock** and a moving signal sweep in the mini player
 - **RETRY / NEXT** actions directly on the stream error banner
+- **2.1.1 fixes the instant crash on launch** caused by an invalid ExoPlayer
+  buffer configuration, and starts signing every build with a stable key so
+  future updates install over the previous version
 
 ## Features
 
@@ -87,9 +94,10 @@ supporting them directly.
 
 ## Build
 
-CI builds a debug APK on every push to `main` and uploads it as the
-**Meridian-debug** artifact. Pushing a tag such as `v2.1.0` also publishes a
-GitHub Release with the APK attached.
+CI builds a signed APK on every push to `main` and uploads it as the
+**Meridian-debug** artifact. Pushing a tag such as `v2.1.1` also publishes a
+GitHub Release with the APK attached. The signing key is restored from
+repository secrets, so builds keep the same signature and update cleanly.
 
 Locally:
 

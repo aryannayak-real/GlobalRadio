@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// A stable signing key is restored from CI secrets. Without it (local builds)
+// Gradle falls back to the standard debug key. A stable key matters because
+// Android refuses to update an app whose signature changed between builds.
+val stableKeystore: File? = System.getenv("MERIDIAN_KEYSTORE")
+    ?.let { file(it) }
+    ?.takeIf { it.exists() }
+
 android {
     namespace = "com.aryannayak.globalradio"
     compileSdk = 35
@@ -12,12 +19,31 @@ android {
         applicationId = "com.aryannayak.globalradio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 4
+        versionName = "2.1.1"
+    }
+
+    signingConfigs {
+        stableKeystore?.let { ks ->
+            create("stable") {
+                storeFile = ks
+                storePassword = System.getenv("MERIDIAN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MERIDIAN_KEY_ALIAS")
+                keyPassword = System.getenv("MERIDIAN_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        getByName("debug") {
+            stableKeystore?.let {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
         release {
+            stableKeystore?.let {
+                signingConfig = signingConfigs.getByName("stable")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

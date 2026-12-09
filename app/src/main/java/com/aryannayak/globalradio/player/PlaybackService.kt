@@ -29,40 +29,51 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Many community stations reject the default player user agent, so we
-        // present ourselves as a normal listener and allow cross protocol hops.
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(USER_AGENT)
-            .setDefaultRequestProperties(mapOf("Accept" to "*/*"))
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(25_000)
-            .setAllowCrossProtocolRedirects(true)
-
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
-
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                4_000,  // enough to start quickly on slow streams
-                60_000, // keep a generous cushion for dropouts
-                2_000,
-                5_000
-            )
+        val audioAttributes = AudioAttributes.Builder()
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .setUsage(C.USAGE_MEDIA)
             .build()
 
-        val exo = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(loadControl)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                true
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .build()
+        // The buffering configuration must satisfy ExoPlayer's invariants:
+        // minBufferMs >= bufferForPlayback(AfterRebuffer)Ms. Getting this wrong
+        // throws during service creation and takes the whole app down.
+        val exo = runCatching {
+            // Many community stations reject the default player user agent, so we
+            // present ourselves as a normal listener and allow cross protocol hops.
+            val dataSourceFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent(USER_AGENT)
+                .setDefaultRequestProperties(mapOf("Accept" to "*/*"))
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(25_000)
+                .setAllowCrossProtocolRedirects(true)
+
+            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
+
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    15_000, // fast enough to tune in, stable on slow servers
+                    60_000, // generous cushion for dropouts
+                    2_500,
+                    5_000
+                )
+                .build()
+
+            ExoPlayer.Builder(this)
+                .setMediaSourceFactory(mediaSourceFactory)
+                .setLoadControl(loadControl)
+                .setAudioAttributes(audioAttributes, true)
+                .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .build()
+        }.getOrElse {
+            // Never let an audio tuning failure prevent the app from opening.
+            ExoPlayer.Builder(this)
+                .setAudioAttributes(audioAttributes, true)
+                .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .build()
+        }
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
