@@ -182,7 +182,7 @@ class PlayerController(
         playQueue(stations, pick)
     }
 
-    fun setVolume(value: Float) {
+    fun changeVolume(value: Float) {
         volume = value.coerceIn(0f, 1f)
         if (volume > 0f) lastAudibleVolume = volume
         controller?.volume = volume
@@ -191,9 +191,9 @@ class PlayerController(
     fun toggleMute() {
         if (volume > 0f) {
             lastAudibleVolume = volume
-            setVolume(0f)
+            changeVolume(0f)
         } else {
-            setVolume(lastAudibleVolume.coerceAtLeast(0.2f))
+            changeVolume(lastAudibleVolume.coerceAtLeast(0.2f))
         }
     }
 

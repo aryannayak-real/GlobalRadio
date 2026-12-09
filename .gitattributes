@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.ttf binary
+*.png binary
+*.jar binary
+*.apk binary
+
+*.kt linguist-language=Kotlin
+*.kts linguist-language=Kotlin

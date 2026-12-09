@@ -337,7 +337,7 @@ fun PlayerScreen(
             }
             Slider(
                 value = player.volume,
-                onValueChange = { player.setVolume(it) },
+                onValueChange = { player.changeVolume(it) },
                 modifier = Modifier.weight(1f),
                 colors = SliderDefaults.colors(
                     thumbColor = palette.accent,

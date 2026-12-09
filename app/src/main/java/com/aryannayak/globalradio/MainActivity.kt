@@ -119,6 +119,11 @@ private fun Root(library: Library, player: PlayerController) {
         }
     }
 
+    LaunchedEffect(player.volume) {
+        kotlinx.coroutines.delay(600)
+        library.applyVolume(player.volume)
+    }
+
     SideEffect {
         val window = activity?.window ?: return@SideEffect
         val insets = WindowCompat.getInsetsController(window, view)

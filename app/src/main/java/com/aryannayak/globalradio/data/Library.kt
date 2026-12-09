@@ -82,14 +82,14 @@ class Library(context: Context) {
             .apply()
     }
 
-    fun setTheme(value: String) {
+    fun applyTheme(value: String) {
         theme = value
         prefs.edit().putString(KEY_THEME, value).apply()
     }
 
-    fun toggleTheme() = setTheme(if (isDark) "light" else "dark")
+    fun toggleTheme() = applyTheme(if (isDark) "light" else "dark")
 
-    fun setVolume(value: Float) {
+    fun applyVolume(value: Float) {
         volume = value.coerceIn(0f, 1f)
         prefs.edit().putFloat(KEY_VOLUME, volume).apply()
     }
